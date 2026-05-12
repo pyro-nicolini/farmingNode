@@ -1,0 +1,51 @@
+// Modelo de Products exportado desde la definición original
+module.exports = {
+  key: "products",
+  label: "Productos",
+  tableName: "products",
+  routePath: "/products",
+  dependsOn: [],
+  labelField: "name",
+  idSql: "id BIGSERIAL PRIMARY KEY",
+  allowCreate: true,
+  allowUpdate: true,
+  allowDelete: true,
+  tableChecks: ["price_net >= 0", "stock >= 0"],
+  fields: [
+    {
+      name: "name",
+      label: "Nombre",
+      type: "text",
+      sql: "VARCHAR(160) NOT NULL",
+      required: true,
+    },
+    {
+      name: "description",
+      label: "Descripcion",
+      type: "textarea",
+      sql: "TEXT",
+    },
+    {
+      name: "price_net",
+      label: "Precio neto catalogo",
+      type: "number",
+      sql: "INTEGER NOT NULL DEFAULT 0",
+      defaultValue: 0,
+    },
+    {
+      name: "stock",
+      label: "Stock",
+      type: "number",
+      sql: "INTEGER NOT NULL DEFAULT 0",
+      defaultValue: 0,
+    },
+    {
+      name: "status",
+      label: "Estado",
+      type: "select",
+      sql: "VARCHAR(30) NOT NULL DEFAULT 'activo'",
+      options: ["activo", "inactivo"],
+      defaultValue: "activo",
+    },
+  ],
+};

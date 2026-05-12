@@ -1,0 +1,10 @@
+{
+  "health": {
+    "ok": "Servicio operativo",
+    "status": "saludable"
+  },
+  "errors": {
+    "NO_ENCONTRADO": "No encontrado",
+    "ERROR_INTERNO": "Error interno del servidor"
+  }
+}

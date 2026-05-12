@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Generador Modular</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lexend:wght@100..900&display=swap"
+      rel="stylesheet"
+    />
+
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              primary: "#0b0d10",
+              panel: "#111418",
+              panelSoft: "#151922",
+              accent: "#ff8a1f",
+              muted: "#8b949e",
+              borderColorNeo: "#252a33",
+            },
+            fontFamily: {
+              display: ["Lexend", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+
+    <style type="text/tailwindcss">
+      body {
+        background:
+          radial-gradient(circle at top left, rgba(255, 124, 0, .35), transparent 30%),
+          radial-gradient(circle at bottom right, rgba(255, 255, 255, .12), transparent 28%),
+          linear-gradient(135deg, #140700 0%, #2a1100 32%, #ff5e00 100%);
+      }
+
+      .neo-card {
+        background: linear-gradient(180deg, rgba(21, 25, 34, .98), rgba(17, 20, 24, .98));
+        border: 1px solid rgba(255, 146, 43, .28);
+        box-shadow: 0 18px 45px rgba(0, 0, 0, .32);
+      }
+
+      .neo-input {
+        background: #0d1117;
+        border: 1px solid #303642;
+        color: #e5e7eb;
+      }
+
+      .neo-input:focus {
+        outline: none;
+        border-color: #ff8a1f;
+        box-shadow: 0 0 0 3px rgba(255, 138, 31, .18);
+      }
+
+      .neo-chip {
+        background: #0d1117;
+        border: 1px solid #252a33;
+      }
+    </style>
+  </head>
+
+  <body class="min-h-screen font-display text-slate-100">
+    <main class="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-6 py-10">
+      <section class="neo-card grid w-full overflow-hidden rounded-3xl md:grid-cols-[0.92fr_1.08fr]">
+        <aside class="flex flex-col justify-between bg-primary p-8">
+          <div>
+            <p class="mb-3 text-xs font-semibold uppercase tracking-[.18em] text-muted">
+              Developer Gray Neo
+            </p>
+
+            <h1 class="text-3xl font-semibold tracking-tight">
+              Generador Modular
+            </h1>
+
+            <p class="mt-4 max-w-sm text-sm leading-6 text-muted">
+              Genera un backend Express con PostgreSQL, rutas CRUD por modulo
+              y documentacion modular propia basada en los modulos activos,
+              sin depender de Swagger.
+            </p>
+          </div>
+
+          <div class="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-xs leading-5 text-muted">
+            <p>El backend generado crea la base si no existe y aplica el schema en <strong>npm run setup</strong>.</p>
+            <p>La documentacion queda expuesta en <strong>/docs</strong> y <strong>/docs.json</strong> solo con los endpoints exportados.</p>
+          </div>
+        </aside>
+
+        <section class="border-l border-borderColorNeo p-8">
+          <form id="projectForm" class="space-y-6">
+            <div>
+              <label for="projectName" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                Nombre del proyecto
+              </label>
+              <input
+                id="projectName"
+                name="projectName"
+                type="text"
+                placeholder="mi-backend-modular"
+                required
+                class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+              />
+              <p class="mt-2 text-xs text-muted">
+                Se usa para el directorio generado y para el nombre base de la DB PostgreSQL.
+              </p>
+            </div>
+
+            <div>
+              <label for="type" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                Tipo de proyecto
+              </label>
+              <select
+                id="type"
+                name="type"
+                required
+                class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+              >
+                <option value="backend">BACKEND</option>
+                <option value="frontend">FRONTEND</option>
+                <option value="fullstack">FULLSTACK</option>
+              </select>
+            </div>
+
+            <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
+              <h2 class="mb-4 text-sm font-semibold">PostgreSQL</h2>
+
+              <div class="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label for="postgresUser" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Usuario PostgreSQL
+                  </label>
+                  <input
+                    id="postgresUser"
+                    name="postgresUser"
+                    type="text"
+                    value="postgres"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="postgresPassword" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Password PostgreSQL
+                  </label>
+                  <input
+                    id="postgresPassword"
+                    name="postgresPassword"
+                    type="password"
+                    value="postgres"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="postgresHost" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Host
+                  </label>
+                  <input
+                    id="postgresHost"
+                    name="postgresHost"
+                    type="text"
+                    value="localhost"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="postgresPort" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Puerto
+                  </label>
+                  <input
+                    id="postgresPort"
+                    name="postgresPort"
+                    type="number"
+                    value="5432"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
+              <h2 class="mb-4 text-sm font-semibold">Administrador inicial</h2>
+
+              <div class="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label for="adminEmail" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Email admin
+                  </label>
+                  <input
+                    id="adminEmail"
+                    name="adminEmail"
+                    type="email"
+                    value="admin@admin.com"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="adminPassword" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Password admin
+                  </label>
+                  <input
+                    id="adminPassword"
+                    name="adminPassword"
+                    type="password"
+                    value="admin1234"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="adminPasswordConfirm" class="mb-2 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Confirmar password
+                  </label>
+                  <input
+                    id="adminPasswordConfirm"
+                    name="adminPasswordConfirm"
+                    type="password"
+                    value="admin1234"
+                    required
+                    class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
+                  />
+                </div>
+              </div>
+
+              <p class="mt-4 text-xs text-muted">
+                Estas credenciales se escriben en el `.env` del backend generado y se usan para el login inicial.
+              </p>
+            </div>
+
+            <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
+              <h2 class="mb-4 text-sm font-semibold">Opciones base</h2>
+
+              <label class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                <input id="includeUsersCrud" type="checkbox" class="h-4 w-4 accent-slate-300" checked />
+                Mostrar CRUD de usuarios en el panel
+              </label>
+
+              <p class="mt-4 text-xs text-muted">
+                La tabla users interna se mantiene siempre porque sostiene login, sesiones, logs y created_by.
+              </p>
+            </div>
+
+            <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
+              <h2 class="mb-4 text-sm font-semibold">Modulos disponibles</h2>
+
+              <p class="mb-4 text-xs leading-5 text-muted">
+                Solo se exportan las rutas, el SQL y la documentacion de los modulos seleccionados.
+              </p>
+
+              <div class="grid gap-3 md:grid-cols-2">
+                <label data-module-row="customers" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="customers" class="h-4 w-4 accent-slate-300" />
+                  Clientes
+                </label>
+
+                <label data-module-row="products" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="products" class="h-4 w-4 accent-slate-300" />
+                  Productos
+                </label>
+
+                <label data-module-row="services" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="services" class="h-4 w-4 accent-slate-300" />
+                  Servicios
+                </label>
+
+                <label data-module-row="carts" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="carts" data-depends="customers" class="h-4 w-4 accent-slate-300" />
+                  Carritos
+                </label>
+
+                <label data-module-row="cart_items" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="cart_items" data-depends="carts" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
+                  Items de carrito
+                </label>
+
+                <label data-module-row="orders" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="orders" data-depends="customers,carts" class="h-4 w-4 accent-slate-300" />
+                  Ordenes
+                </label>
+
+                <label data-module-row="order_items" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="order_items" data-depends="orders" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
+                  Items de orden
+                </label>
+
+                <label data-module-row="payments" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="payments" data-depends="orders,order_items" class="h-4 w-4 accent-slate-300" />
+                  Pagos
+                </label>
+
+                <label data-module-row="sales" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="sales" data-depends="payments" class="h-4 w-4 accent-slate-300" />
+                  Ventas
+                </label>
+
+                <label data-module-row="images" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="images" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
+                  Imagenes
+                </label>
+
+                <label data-module-row="documents" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="documents" data-depends="customers" class="h-4 w-4 accent-slate-300" />
+                  Documentos
+                </label>
+
+                <label data-module-row="tasks" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="tasks" data-depends="customers,orders" class="h-4 w-4 accent-slate-300" />
+                  Tareas / seguimiento
+                </label>
+
+                <label data-module-row="purchases" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="purchases" class="h-4 w-4 accent-slate-300" />
+                  Compras
+                </label>
+
+                <label data-module-row="expenses" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="modules" value="expenses" class="h-4 w-4 accent-slate-300" />
+                  Gastos
+                </label>
+              </div>
+
+              <div class="mt-4 border-t border-borderColorNeo pt-4">
+                <label class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input id="includeTests" type="checkbox" class="h-4 w-4 accent-slate-300" checked />
+                  Tests automatizados con Jest + Supertest
+                </label>
+
+                <p class="mt-3 text-xs text-muted">
+                  Los tests se generan segun los modulos activos y usan las credenciales exportadas en el .env.
+                </p>
+              </div>
+
+              <p class="mt-4 text-xs text-muted">
+                Las dependencias se activan automaticamente si un modulo las necesita.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              class="flex w-full items-center justify-center rounded-xl border border-accent bg-accent px-5 py-3 text-sm font-semibold text-primary transition hover:brightness-110"
+            >
+              Generar proyecto
+            </button>
+          </form>
+
+          <pre
+            id="result"
+            class="mt-6 max-h-[360px] overflow-auto rounded-2xl border border-borderColorNeo bg-[#05070a] p-5 text-xs leading-5 text-slate-300"
+          >Esperando ejecucion...</pre>
+        </section>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

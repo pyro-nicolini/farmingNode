@@ -1,0 +1,25 @@
+# Ejemplo de render.yaml para despliegue automatico en Render.com
+services:
+  - type: web
+    name: backend-mvp
+    env: node
+    plan: free
+    buildCommand: "pnpm install --prod || npm install --production"
+    startCommand: "node index.js"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: PGHOST
+        value: <tu_host_db>
+      - key: PGUSER
+        value: <tu_usuario_db>
+      - key: PGPASSWORD
+        value: <tu_password_db>
+      - key: PGDATABASE
+        value: <tu_db>
+      - key: PGPORT
+        value: 5432
+      - key: JWT_SECRET
+        value: <tu_jwt_secret>

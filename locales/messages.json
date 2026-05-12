@@ -1,0 +1,14 @@
+{
+  "es": {
+    "health": {
+      "ok": "Servicio operativo",
+      "status": "saludable"
+    }
+  },
+  "en": {
+    "health": {
+      "ok": "Service running",
+      "status": "healthy"
+    }
+  }
+}
