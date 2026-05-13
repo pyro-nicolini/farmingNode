@@ -20,6 +20,13 @@ function getModuleRow(key) {
   return document.querySelector(`[data-module-row="${key}"]`);
 }
 
+function getAutoSelects(input) {
+  return (input.dataset.autoSelects || "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+}
+
 function getSelectedModules() {
   return moduleInputs
     .filter((input) => input.checked)
@@ -48,9 +55,48 @@ function ensureRequiredDependencies(input) {
 
     if (depInput && !depInput.checked) {
       depInput.checked = true;
-      ensureRequiredDependencies(depInput);
+      ensureModuleRequirements(depInput);
     }
   });
+}
+
+function ensureAnyDependencySelection(input) {
+  const anyDeps = getAnyDeps(input);
+
+  if (anyDeps.length === 0) {
+    return;
+  }
+
+  const hasSelectedAnyDep = anyDeps.some((dep) => {
+    const depInput = moduleInputs.find((item) => item.value === dep);
+    return depInput?.checked;
+  });
+
+  if (hasSelectedAnyDep) {
+    return;
+  }
+
+  const fallbackKey = anyDeps[0];
+  const fallbackInput = moduleInputs.find((item) => item.value === fallbackKey);
+
+  if (fallbackInput && !fallbackInput.checked) {
+    fallbackInput.checked = true;
+    ensureModuleRequirements(fallbackInput);
+  }
+}
+
+function ensureModuleRequirements(input) {
+  getAutoSelects(input).forEach((key) => {
+    const autoInput = moduleInputs.find((item) => item.value === key);
+
+    if (autoInput && !autoInput.checked) {
+      autoInput.checked = true;
+      ensureModuleRequirements(autoInput);
+    }
+  });
+
+  ensureRequiredDependencies(input);
+  ensureAnyDependencySelection(input);
 }
 
 function canUnlock(input, selected) {
@@ -95,7 +141,7 @@ function setPostgresBlockVisibility() {
 moduleInputs.forEach((input) => {
   input.addEventListener("change", () => {
     if (input.checked) {
-      ensureRequiredDependencies(input);
+      ensureModuleRequirements(input);
     }
 
     syncModuleGuards();

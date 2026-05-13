@@ -277,7 +277,7 @@
                 </label>
 
                 <label data-module-row="carts" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="carts" data-depends="customers" class="h-4 w-4 accent-slate-300" />
+                  <input type="checkbox" name="modules" value="carts" data-depends="customers" data-auto-selects="cart_items,orders,order_items,payments" class="h-4 w-4 accent-slate-300" />
                   Carritos
                 </label>
 
@@ -287,7 +287,7 @@
                 </label>
 
                 <label data-module-row="orders" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="orders" data-depends="customers,carts" class="h-4 w-4 accent-slate-300" />
+                  <input type="checkbox" name="modules" value="orders" data-depends="customers,carts,cart_items" class="h-4 w-4 accent-slate-300" />
                   Ordenes
                 </label>
 

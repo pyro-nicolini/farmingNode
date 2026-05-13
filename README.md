@@ -1,62 +1,272 @@
 # Generador Modular
 
-Generador de proyectos Express con PostgreSQL, CRUD por modulo y documentacion modular propia.
+Generador de proyectos Express con PostgreSQL, CRUD por modulo, login administrador, documentacion modular propia y tests opcionales con Jest + Supertest.
 
-## Estado actual
+## Estado Actual
 
-- La fuente de verdad para exportar modulos vive en `src/models/*.model.js`.
-- El generador arma rutas, SQL y documentacion segun `selectedModules`.
-- La documentacion exportada ya no depende de Swagger.
-- Cada backend generado incluye:
-  - `public/docs.html`
-  - `public/docs.json`
-  - `sql/schema.sql`
-  - `src/routes/*` solo para los modulos activos
+- `server.js` es solo la entrada HTTP del generador.
+- La logica principal vive en `src/generator`.
+- La documentacion exportada no depende de Swagger.
+- Los backends generados pueden incluir tests automatizados segun los modulos activos.
+- Los proyectos generados se sobrescriben si ya existen en `generated/`.
+- `generated/` esta ignorado por Git porque puede contener `.env` reales.
 
-## Modulos soportados hoy
+## Estructura Del Generador
+
+- `src/generator/modules/registry.js`: metadata de modulos CRUD y sistema.
+- `src/generator/modules/selection.js`: resolucion de dependencias y filtrado runtime.
+- `src/generator/builders/sql.builder.js`: SQL, vistas, constraints y reglas de negocio.
+- `src/generator/builders/docs.builder.js`: `docs.json`, `docs.html` y config publica de modulos.
+- `src/generator/builders/tests.builder.js`: suite generada de Jest + Supertest.
+- `src/generator/builders/backend-files.builder.js`: archivos del backend exportado.
+- `src/generator/builders/frontend-files.builder.js`: frontend minimo exportado.
+- `src/generator/templates/admin.template.js`: panel admin generado.
+- `src/generator/utils/project.js`: helpers de nombres, env y escritura de archivos.
+
+## Modulos Soportados
 
 - `customers`
 - `products`
+- `services`
+- `carts`
+- `cart_items`
+- `orders`
+- `order_items`
+- `payments`
+- `sales` (`ventas`)
+- `purchases` (`compras`)
+- `expenses` (`gastos`)
+- `images`
+- `documents`
+- `tasks`
 
-Para agregar un modulo nuevo, primero hay que sumarlo al registry mediante un archivo `src/models/<modulo>.model.js` valido.
+El generador agrega dependencias necesarias automaticamente. Por ejemplo, `payments` arrastra ordenes, items de orden, carrito y cliente.
 
 ## Uso
 
-1. Instala dependencias del generador:
+```bash
+npm install
+npm run dev
+```
+
+Luego abre:
+
+```txt
+http://localhost:3000
+```
+
+## Backend Exportado
+
+Cada backend generado puede incluir:
+
+- `.env` con los valores ingresados en el formulario.
+- `.gitignore` propio para no subir secretos.
+- `npm run setup`, que crea la DB si no existe y aplica schema.
+- `npm run dev`, que levanta la API.
+- `npm run kill:db`, que elimina la DB local de desarrollo.
+- `public/docs.html` y `public/docs.json`.
+- `tests/admin-modules.test.js` si se activa la opcion de tests.
+
+## Tests Exportados
+
+Si la opcion `Tests automatizados con Jest + Supertest` esta activa, el backend generado incluye:
+
+```bash
+npm test
+```
+
+Ese comando ejecuta `npm run setup` y luego prueba login, usuarios, modulos activos, validaciones minimas y reglas financieras usando `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env` generado.
+
+## Seguridad
+
+- No se versionan proyectos generados.
+- No se versionan `.env` reales.
+- `.env.example` usa placeholders.
+- `generated/` y `node_modules/` estan en `.gitignore`.
+
+## Que hace este proyecto realmente
+
+Este repositorio no es el backend CRUD final de negocio.
+
+Es una app que corre en `server.js`, muestra un formulario web en `public/` y genera proyectos dentro de `generated/`.
+
+En otras palabras:
+
+- Este repo = el generador.
+- Lo que sale en `generated/` = el backend, frontend o fullstack que quieres crear.
+
+## Como usarlo sin Docker
+
+1. Instala dependencias:
 
 ```bash
 npm install
 ```
 
-2. Levanta la app del generador:
+2. Levanta el generador:
 
 ```bash
 npm run dev
 ```
 
-3. Abre la UI en `http://localhost:3000`.
+3. Abre:
 
-4. Selecciona el tipo de proyecto, configura PostgreSQL y marca los modulos que quieres exportar.
+```txt
+http://localhost:3000
+```
 
-## Resultado del backend exportado
+4. Completa el formulario y genera tu proyecto.
 
-Cada backend generado incluye:
+5. Entra al proyecto creado dentro de `generated/`.
 
-- `npm run setup`
-  - crea la base si no existe
-  - aplica el schema segun los modulos activos
-- `npm run dev`
-  - levanta la API
-- `npm run kill:db`
-  - elimina la base de desarrollo
+## Como usar Docker aqui
 
-Documentacion del proyecto generado:
+Docker en este repo sirve para correr el generador de forma aislada, sin instalar Node manualmente en tu maquina.
 
-- HTML: `http://localhost:<PORT>/docs`
-- JSON: `http://localhost:<PORT>/docs.json`
+Hoy Docker no es obligatorio porque esta app generadora:
 
-## Notas
+- no necesita PostgreSQL para funcionar,
+- no se conecta a una DB,
+- no ejecuta autenticacion real en runtime,
+- solo genera archivos.
 
-- El generador ya no escribe `generator.config.json`.
-- Los backends generados incluyen `.gitignore` por defecto.
-- El `.env` del proyecto exportado se personaliza con los datos ingresados en el formulario.
+### Opcion 1: levantar el generador con Docker Compose
+
+```bash
+docker compose up --build
+```
+
+Luego abre:
+
+```txt
+http://localhost:3000
+```
+
+### Opcion 2: build y run manual
+
+```bash
+npm run docker:build
+npm run docker:run
+```
+
+Tambien puedes usar los comandos Docker directos:
+
+```bash
+docker build -t project-generator .
+docker run --rm -p 3000:3000 project-generator
+```
+
+## Entonces para que serviria PostgreSQL y Docker extra
+
+PostgreSQL no es para este generador.
+
+PostgreSQL es para los proyectos backend que el generador exporta.
+
+Flujo mental correcto:
+
+- Primero corres este repo para generar un proyecto.
+- Despues entras al backend generado.
+- Recien ahi configuras PostgreSQL, `.env`, `npm run setup` y `npm run dev`.
+
+## Flujo recomendado para aprender
+
+### Paso 1: entender el generador
+
+Ejecuta este repo y prueba:
+
+- `backend`
+- `frontend`
+- `fullstack`
+
+con distintos modulos.
+
+### Paso 2: generar un backend pequeno
+
+Te recomiendo empezar con:
+
+- `customers`
+- `products`
+- `images`
+
+sin meter todavia `orders`, `payments` ni `sales`.
+
+Eso te deja una salida mas facil de entender.
+
+### Paso 3: entrar al backend generado
+
+Dentro del backend generado:
+
+```bash
+npm install
+npm run setup
+npm run dev
+```
+
+Luego visitas:
+
+```txt
+http://localhost:4000
+http://localhost:4000/docs
+http://localhost:4000/docs.json
+```
+
+### Paso 4: agregar complejidad
+
+Cuando entiendas el flujo basico, activa:
+
+- `carts`
+- `cart_items`
+- `orders`
+- `order_items`
+- `payments`
+- `sales`
+
+Ahí empiezas a aprovechar de verdad las dependencias, vistas y reglas de negocio del generador.
+
+## Cuando conviene usar Docker en este repo
+
+Usalo si quieres:
+
+- evitar instalar Node localmente,
+- correr siempre el mismo entorno,
+- preparar despliegue en un servidor,
+- validar que la app levanta limpia desde cero.
+
+No hace falta usarlo si estas desarrollando rapido en tu PC y ya tienes Node instalado.
+
+## Como darle mejores caracteristicas al proyecto
+
+Si quieres que este generador pase de util a solido, estas son las mejores mejoras:
+
+1. Unificar por completo el runtime actual alrededor de `server.js`.
+2. Terminar la migracion de `src/generator` y eliminar la duplicacion vieja.
+3. Agregar tests del generador, no solo de los backends exportados.
+4. Agregar validacion mas fuerte del payload de generacion.
+5. Versionar plantillas de salida para evitar regresiones.
+6. Crear Docker para los backends generados, no solo para el generador.
+7. Separar mejor "codigo del generador" y "plantillas exportadas".
+
+## Estado de limpieza
+
+El runtime actual del generador vive en:
+
+- `server.js`
+- `src/app.js`
+- `src/generator/**`
+- `public/**`
+
+El codigo heredado del runtime antiguo fue movido a:
+
+- `legacy/src/**`
+
+## Mi recomendacion practica
+
+Si estas aprendiendo, no intentes dominar todo junto.
+
+Aprende en este orden:
+
+1. Como levantar el generador.
+2. Como generar un backend simple.
+3. Como configurar PostgreSQL solo en el backend generado.
+4. Como leer `docs.json` y el panel admin generado.
+5. Como agregar modulos mas complejos.
