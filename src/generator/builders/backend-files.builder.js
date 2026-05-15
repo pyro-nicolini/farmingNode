@@ -437,7 +437,11 @@ const pool = new Pool({
 });
 
 function query(text, params) {
-  return pool.query(text, params);
+  return pool.query(text, params).catch((error) => {
+    error.queryText = text;
+    error.queryParams = params || [];
+    throw error;
+  });
 }
 
 module.exports = { pool, query };
@@ -595,8 +599,8 @@ async function getClientHistory(req, res, next) {
       ? await safeQuery("SELECT * FROM payments WHERE order_id = ANY($1::bigint[]) ORDER BY created_at DESC", [orderIds])
       : [];
 
-    const sales = orderIds.length
-      ? await safeQuery("SELECT * FROM ventas WHERE order_id = ANY($1::bigint[]) ORDER BY created_at DESC", [orderIds])
+    const salesDocuments = orderIds.length
+      ? await safeQuery("SELECT * FROM sales_documents WHERE order_id = ANY($1::bigint[]) ORDER BY created_at DESC", [orderIds])
       : [];
 
     const documents = await safeQuery(
@@ -611,7 +615,7 @@ async function getClientHistory(req, res, next) {
         orders,
         orderItems,
         payments,
-        sales,
+        salesDocuments,
         documents
       }
     });
@@ -734,14 +738,16 @@ function createCrudController(mod) {
 
   async function convertToOrder(req, res, next) {
     try {
-      if (mod.key !== "carts") {
+      if (mod.key !== "carts" && mod.key !== "quotes") {
         throw createHttpError(400, "ACCION_INVALIDA");
       }
 
-      const result = await repo.convertCartToOrder(req.params.id, req.user.id);
+      const result = mod.key === "carts"
+        ? await repo.convertCartToOrder(req.params.id, req.user.id)
+        : await repo.convertQuoteToOrder(req.params.id, req.user.id);
 
-      await logsRepo.writeLog(req.user.id, "carritos.convertir_en_orden", "carts", req.params.id, {
-        cart_id: req.params.id,
+      await logsRepo.writeLog(req.user.id, mod.key + ".convertir_en_orden", mod.tableName, req.params.id, {
+        [mod.key === "carts" ? "cart_id" : "quote_id"]: req.params.id,
         order_id: result.order.id,
         customer_id: result.order.customer_id
       }, {
@@ -1247,7 +1253,14 @@ function errorHandler(error, req, res, next) {
     || 500;
 
   if (status >= 500) {
-    console.error(error);
+    console.error({
+      message: error.message || "ERROR_INTERNO",
+      code: error.code || null,
+      details: error.details || null,
+      queryText: error.queryText || null,
+      queryParams: error.queryParams || null,
+      stack: error.stack || null
+    });
   }
 
   res.status(status).json({
@@ -1396,6 +1409,61 @@ const { createHttpError } = require("../utils/httpError");
     return mod.priceSnapshot && mod.priceSnapshot.targetField === column;
   }
 
+  async function applySalesDocumentSnapshot(data, merged) {
+    if (mod.key !== "sales_documents" || !merged.order_id) return;
+
+    const result = await query(
+      `SELECT tax_rate, subtotal_net_snapshot, tax_amount_snapshot, total_gross_snapshot
+       FROM orders
+       WHERE id = $1`,
+      [merged.order_id]
+    );
+
+    if (result.rowCount === 0) {
+      throw createHttpError(400, "ORDEN_NO_EXISTE_PARA_DOCUMENTO");
+    }
+
+    const order = result.rows[0];
+
+    if (data.tax_rate === undefined) data.tax_rate = Number(order.tax_rate || 0);
+    if (data.net_amount === undefined) data.net_amount = Number(order.subtotal_net_snapshot || 0);
+    if (data.tax_amount === undefined) data.tax_amount = Number(order.tax_amount_snapshot || 0);
+    if (data.gross_amount === undefined) data.gross_amount = Number(order.total_gross_snapshot || 0);
+  }
+
+  async function applyOrderItemTotals(data, merged) {
+    if (mod.key !== "order_items") return;
+
+    let taxRate = merged.tax_rate_snapshot;
+
+    if (taxRate === undefined || taxRate === null || taxRate === "") {
+      if (!merged.order_id) {
+        throw createHttpError(400, "ORDEN_REQUERIDA_PARA_ITEM");
+      }
+
+      const orderResult = await query(
+        "SELECT tax_rate FROM orders WHERE id = $1",
+        [merged.order_id]
+      );
+
+      if (orderResult.rowCount === 0) {
+        throw createHttpError(400, "ORDEN_NO_EXISTE_PARA_ITEM");
+      }
+
+      taxRate = Number(orderResult.rows[0].tax_rate || 0);
+      data.tax_rate_snapshot = taxRate;
+      merged.tax_rate_snapshot = taxRate;
+    }
+
+    const lineNet = Number(merged.quantity || 0) * Number(merged.unit_price_net_snapshot || 0);
+    const lineTax = Math.round(lineNet * (Number(taxRate || 0) / 100));
+
+    data.tax_amount_snapshot = lineTax;
+    merged.tax_amount_snapshot = lineTax;
+    data.line_total_gross_snapshot = lineNet + lineTax;
+    merged.line_total_gross_snapshot = data.line_total_gross_snapshot;
+  }
+
   async function applyPriceSnapshot(data, merged) {
     if (!mod.priceSnapshot) return;
 
@@ -1512,7 +1580,10 @@ const { createHttpError } = require("../utils/httpError");
     pushColumn("cart_id", data.cart_id);
     pushColumn("product_id", data.product_id || null);
     pushColumn("service_id", data.service_id || null);
+    pushColumn("source_type", data.source_type || null);
+    pushColumn("source_id", data.source_id || null);
     pushColumn("description", data.description || null);
+    pushColumn("notes", data.notes || null);
     pushColumn("quantity", quantity);
     pushColumn("unit_price_net_snapshot", data.unit_price_net_snapshot);
     pushColumn("created_by", userId || null);
@@ -1527,13 +1598,129 @@ const { createHttpError } = require("../utils/httpError");
        DO UPDATE SET
          quantity = cart_items.quantity + EXCLUDED.quantity,
          unit_price_net_snapshot = EXCLUDED.unit_price_net_snapshot,
+         source_type = COALESCE(EXCLUDED.source_type, cart_items.source_type),
+         source_id = COALESCE(EXCLUDED.source_id, cart_items.source_id),
          description = COALESCE(EXCLUDED.description, cart_items.description),
+         notes = COALESCE(EXCLUDED.notes, cart_items.notes),
          updated_at = now()
        RETURNING *`,
       values
     );
 
     return result.rows[0];
+  }
+
+  async function insertRecord(client, targetTable, data, userId) {
+    const insertColumns = Object.keys(data);
+    const values = Object.values(data);
+
+    insertColumns.push("created_by");
+    values.push(userId || null);
+
+    const placeholders = values.map((_, index) => "$" + (index + 1));
+    const result = await client.query(
+      `INSERT INTO ${targetTable} (${insertColumns.join(", ")})
+       VALUES (${placeholders.join(", ")})
+       RETURNING *`,
+      values
+    );
+
+    return result.rows[0];
+  }
+
+  function movementDeltaFor(type, quantity) {
+    if (type === "salida") return -Math.abs(quantity);
+    return Math.abs(quantity);
+  }
+
+  async function applyInventoryMovementOnClient(client, movementData, userId) {
+    const quantity = Number(movementData.quantity || 0);
+
+    if (!movementData.product_id) {
+      throw createHttpError(400, "PRODUCTO_REQUERIDO_PARA_MOVIMIENTO");
+    }
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw createHttpError(400, "CANTIDAD_INVALIDA");
+    }
+
+    const productResult = await client.query(
+      "SELECT stock FROM products WHERE id = $1 FOR UPDATE",
+      [movementData.product_id]
+    );
+
+    if (productResult.rowCount === 0) {
+      throw createHttpError(400, "PRODUCTO_NO_EXISTE_PARA_MOVIMIENTO");
+    }
+
+    const currentStock = Number(productResult.rows[0].stock || 0);
+    const delta = movementDeltaFor(movementData.movement_type, quantity);
+    const nextStock = currentStock + delta;
+
+    if (nextStock < 0) {
+      throw createHttpError(400, "STOCK_INSUFICIENTE_PARA_MOVIMIENTO");
+    }
+
+    const movement = await insertRecord(client, "inventory_movements", {
+      product_id: movementData.product_id,
+      movement_type: movementData.movement_type,
+      quantity,
+      reason: movementData.reason || null,
+      reference_type: movementData.reference_type || null,
+      reference_id: movementData.reference_id || null
+    }, userId);
+
+    await client.query(
+      "UPDATE products SET stock = $2, updated_at = now() WHERE id = $1",
+      [movementData.product_id, nextStock]
+    );
+
+    return movement;
+  }
+
+  async function createInventoryMovementWithStock(data, userId) {
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+      const movement = await applyInventoryMovementOnClient(client, data, userId);
+      await client.query("COMMIT");
+      return movement;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function createPurchaseWithInventoryMovement(data, userId) {
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      const purchase = await insertRecord(client, tableName, data, userId);
+
+      if (data.product_id) {
+        await applyInventoryMovementOnClient(client, {
+          product_id: data.product_id,
+          movement_type: "entrada",
+          quantity: Number(data.quantity || 1),
+          reason: data.description || "Ingreso por compra",
+          reference_type: "purchase",
+          reference_id: String(purchase.id)
+        }, userId);
+      }
+
+      await client.query("COMMIT");
+      return purchase;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function create(input, userId) {
@@ -1543,9 +1730,19 @@ const { createHttpError } = require("../utils/httpError");
     validateConstraints(merged);
     await applyPriceSnapshot(data, merged);
     await applyAutoFields(data, merged);
+    await applyOrderItemTotals(data, merged);
+    await applySalesDocumentSnapshot(data, merged);
 
     if (mod.key === "cart_items") {
       return upsertCartItem(data, userId);
+    }
+
+    if (mod.key === "inventory_movements") {
+      return createInventoryMovementWithStock(data, userId);
+    }
+
+    if (mod.key === "purchases") {
+      return createPurchaseWithInventoryMovement(data, userId);
     }
 
     if (Object.keys(data).length === 0) {
@@ -1563,19 +1760,11 @@ const { createHttpError } = require("../utils/httpError");
       }
     }
 
-    insertColumns.push("created_by");
-    values.push(userId || null);
+    const client = {
+      query
+    };
 
-    const placeholders = values.map((_, index) => "$" + (index + 1));
-
-    const result = await query(
-      `INSERT INTO ${tableName} (${insertColumns.join(", ")})
-       VALUES (${placeholders.join(", ")})
-       RETURNING *`,
-      values
-    );
-
-    return result.rows[0];
+    return insertRecord(client, tableName, data, userId);
   }
 
   async function update(id, input) {
@@ -1591,6 +1780,8 @@ const { createHttpError } = require("../utils/httpError");
     validateConstraints(merged);
     await applyPriceSnapshot(data, merged);
     await applyAutoFields(data, merged);
+    await applyOrderItemTotals(data, merged);
+    await applySalesDocumentSnapshot(data, merged);
 
     if (Object.keys(data).length === 0) {
       throw createHttpError(400, "SIN_CAMPOS_PARA_ACTUALIZAR");
@@ -1627,51 +1818,144 @@ const { createHttpError } = require("../utils/httpError");
     await query(`DELETE FROM ${tableName} WHERE id = $1`, [id]);
   }
 
-    async function convertCartToOrder(cartId, userId) {
+  function buildOrderNumber(prefix, sourceId) {
+    return prefix + "-" + Date.now().toString(36).toUpperCase() + "-" + String(sourceId);
+  }
+
+  async function getBusinessTaxRate(client) {
+    const result = await client.query(
+      "SELECT tax_rate FROM business_settings ORDER BY id ASC LIMIT 1"
+    );
+
+    return result.rowCount ? Number(result.rows[0].tax_rate || 0) : 0;
+  }
+
+  async function resolveItemTaxRate(client, item, defaultTaxRate) {
+    if (item.product_id) {
+      const result = await client.query(
+        "SELECT COALESCE(taxable, true) AS taxable FROM products WHERE id = $1",
+        [item.product_id]
+      );
+
+      if (result.rowCount > 0 && !result.rows[0].taxable) {
+        return 0;
+      }
+    }
+
+    if (item.service_id) {
+      const result = await client.query(
+        "SELECT COALESCE(taxable, true) AS taxable FROM services WHERE id = $1",
+        [item.service_id]
+      );
+
+      if (result.rowCount > 0 && !result.rows[0].taxable) {
+        return 0;
+      }
+    }
+
+    return defaultTaxRate;
+  }
+
+  async function getTableColumns(client, tableName) {
+    const result = await client.query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = $1`,
+      [tableName]
+    );
+
+    return new Set(result.rows.map((row) => row.column_name));
+  }
+
+  async function convertSourceToOrder(config) {
     const client = await pool.connect();
 
     try {
       await client.query("BEGIN");
 
-      const cartResult = await client.query("SELECT * FROM carts WHERE id = $1", [cartId]);
-      const cart = cartResult.rows[0];
+      const sourceResult = await client.query(
+        `SELECT * FROM ${config.sourceTable} WHERE id = $1`,
+        [config.sourceId]
+      );
+      const source = sourceResult.rows[0];
 
-      if (!cart) {
-        throw createHttpError(404, "CARRITO_NO_ENCONTRADO");
+      if (!source) {
+        throw createHttpError(404, config.notFoundMessage);
       }
 
-      if (cart.status === "convertido") {
-        throw createHttpError(409, "CARRITO_YA_CONVERTIDO");
+      if (source.status === config.convertedStatus) {
+        throw createHttpError(409, config.alreadyConvertedMessage);
       }
 
-      const itemsResult = await client.query("SELECT * FROM cart_items WHERE cart_id = $1 ORDER BY id ASC", [cartId]);
+      const itemsResult = await client.query(
+        `SELECT * FROM ${config.itemsTable} WHERE ${config.sourceKey}_id = $1 ORDER BY id ASC`,
+        [config.sourceId]
+      );
       const items = itemsResult.rows;
 
       if (items.length === 0) {
-        throw createHttpError(409, "CARRITO_SIN_ITEMS");
+        throw createHttpError(409, config.emptyItemsMessage);
       }
 
+      const orderColumns = await getTableColumns(client, "orders");
+      const orderItemColumns = await getTableColumns(client, "order_items");
+      const defaultTaxRate = await getBusinessTaxRate(client);
+      const orderNumber = buildOrderNumber(config.orderPrefix, config.sourceId);
+      let subtotalNet = 0;
+      let taxAmount = 0;
+      const normalizedItems = [];
+
+      for (const item of items) {
+        const itemTaxRate = await resolveItemTaxRate(client, item, Number(source.tax_rate ?? defaultTaxRate));
+        const lineNet = Number(item.line_total_net || (Number(item.quantity || 0) * Number(item.unit_price_net_snapshot || 0)));
+        const lineTax = Math.round(lineNet * (Number(itemTaxRate || 0) / 100));
+        const lineGross = lineNet + lineTax;
+
+        subtotalNet += lineNet;
+        taxAmount += lineTax;
+        normalizedItems.push({
+          ...item,
+          itemTaxRate,
+          lineTax,
+          lineGross
+        });
+      }
+
+      const totalGross = subtotalNet + taxAmount;
+      const orderInsertColumns = [];
+      const orderValues = [];
+
+      function pushOrderColumn(column, value) {
+        if (orderColumns.has(column) && value !== undefined) {
+          orderInsertColumns.push(column);
+          orderValues.push(value);
+        }
+      }
+
+      pushOrderColumn(config.sourceKey + "_id", source.id);
+      pushOrderColumn("customer_id", source.customer_id || null);
+      pushOrderColumn("order_number", orderNumber);
+      pushOrderColumn("status", "pendiente");
+      pushOrderColumn("currency", source.currency || "CLP");
+      pushOrderColumn("tax_rate", Number(source.tax_rate ?? defaultTaxRate));
+      pushOrderColumn("subtotal_net_snapshot", subtotalNet);
+      pushOrderColumn("tax_amount_snapshot", taxAmount);
+      pushOrderColumn("total_gross_snapshot", totalGross);
+      pushOrderColumn("notes", config.notePrefix + " ID " + source.id);
+      pushOrderColumn("created_by", config.userId || null);
+
+      const orderPlaceholders = orderValues.map((_, index) => "$" + (index + 1));
       const orderResult = await client.query(
-        `INSERT INTO orders (cart_id, customer_id, status, notes, created_by)
-         VALUES ($1, $2, 'pendiente', $3, $4)
+        `INSERT INTO orders (${orderInsertColumns.join(", ")})
+         VALUES (${orderPlaceholders.join(", ")})
          RETURNING *`,
-        [cart.id, cart.customer_id, "Creada desde carrito ID " + cart.id, userId || null]
+        orderValues
       );
 
       const order = orderResult.rows[0];
 
-      const orderItemColumnsResult = await client.query(
-        `SELECT column_name
-         FROM information_schema.columns
-         WHERE table_schema = 'public'
-           AND table_name = 'order_items'`
-      );
-
-      const orderItemColumns = new Set(
-        orderItemColumnsResult.rows.map((row) => row.column_name)
-      );
-
-      for (const item of items) {
+      for (const item of normalizedItems) {
         const insertColumns = ["order_id"];
         const values = [order.id];
 
@@ -1687,7 +1971,10 @@ const { createHttpError } = require("../utils/httpError");
         pushColumn("description", item.description || null);
         pushColumn("quantity", item.quantity);
         pushColumn("unit_price_net_snapshot", item.unit_price_net_snapshot);
-        pushColumn("created_by", userId || null);
+        pushColumn("tax_rate_snapshot", item.itemTaxRate);
+        pushColumn("tax_amount_snapshot", item.lineTax);
+        pushColumn("line_total_gross_snapshot", item.lineGross);
+        pushColumn("created_by", config.userId || null);
 
         const placeholders = values.map((_, index) => "$" + (index + 1));
 
@@ -1698,12 +1985,15 @@ const { createHttpError } = require("../utils/httpError");
         );
       }
 
-      await client.query("UPDATE carts SET status = 'convertido' WHERE id = $1", [cartId]);
+      await client.query(
+        `UPDATE ${config.sourceTable} SET status = $2 WHERE id = $1`,
+        [config.sourceId, config.convertedStatus]
+      );
 
       await client.query("COMMIT");
 
       return {
-        cart,
+        [config.sourceKey]: source,
         order,
         copiedItems: items.length
       };
@@ -1715,13 +2005,46 @@ const { createHttpError } = require("../utils/httpError");
     }
   }
 
+  async function convertCartToOrder(cartId, userId) {
+    return convertSourceToOrder({
+      sourceTable: "carts",
+      itemsTable: "cart_items",
+      sourceKey: "cart",
+      sourceId: cartId,
+      userId,
+      orderPrefix: "ORD",
+      notePrefix: "Creada desde carrito",
+      convertedStatus: "convertido",
+      notFoundMessage: "CARRITO_NO_ENCONTRADO",
+      alreadyConvertedMessage: "CARRITO_YA_CONVERTIDO",
+      emptyItemsMessage: "CARRITO_SIN_ITEMS"
+    });
+  }
+
+  async function convertQuoteToOrder(quoteId, userId) {
+    return convertSourceToOrder({
+      sourceTable: "quotes",
+      itemsTable: "quote_items",
+      sourceKey: "quote",
+      sourceId: quoteId,
+      userId,
+      orderPrefix: "COT",
+      notePrefix: "Creada desde cotizacion",
+      convertedStatus: "convertida",
+      notFoundMessage: "COTIZACION_NO_ENCONTRADA",
+      alreadyConvertedMessage: "COTIZACION_YA_CONVERTIDA",
+      emptyItemsMessage: "COTIZACION_SIN_ITEMS"
+    });
+  }
+
   return {
     list,
     findById,
     create,
     update,
     remove,
-    convertCartToOrder
+    convertCartToOrder,
+    convertQuoteToOrder
   };
 }
 

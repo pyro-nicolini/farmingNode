@@ -23,24 +23,25 @@ Generador de proyectos Express con PostgreSQL, CRUD por modulo, login administra
 - `src/generator/templates/admin.template.js`: panel admin generado.
 - `src/generator/utils/project.js`: helpers de nombres, env y escritura de archivos.
 
-## Modulos Soportados
+## Modelo Soportado
 
+### Core obligatorio
+
+- `business_settings`
 - `customers`
-- `products`
-- `services`
-- `carts`
-- `cart_items`
-- `orders`
-- `order_items`
-- `payments`
-- `sales` (`ventas`)
-- `purchases` (`compras`)
-- `expenses` (`gastos`)
-- `images`
-- `documents`
-- `tasks`
+- `categories`
+- `payment_methods`
+- `communications`
 
-El generador agrega dependencias necesarias automaticamente. Por ejemplo, `payments` arrastra ordenes, items de orden, carrito y cliente.
+### Dominios activables
+
+- `commercial`: `orders`, `order_items`, `payments`, `sales_documents`
+- `ecommerce`: `quotes`, `quote_items`, `carts`, `cart_items`
+- `inventory`: `products`, `suppliers`, `purchases`, `inventory_movements`
+- `services`: `services`
+- `finance_ops`: `expenses`, `tasks`, `documents`, `images`, `addresses`
+
+El generador resuelve dependencias por dominio automaticamente. Por ejemplo, `ecommerce` arrastra `commercial` y requiere catalogo vendible desde `inventory` o `services`.
 
 ## Uso
 
@@ -178,17 +179,17 @@ Ejecuta este repo y prueba:
 - `frontend`
 - `fullstack`
 
-con distintos modulos.
+con distintos dominios.
 
 ### Paso 2: generar un backend pequeno
 
 Te recomiendo empezar con:
 
-- `customers`
-- `products`
-- `images`
+- core base
+- `inventory`
+- `finance_ops`
 
-sin meter todavia `orders`, `payments` ni `sales`.
+sin meter todavia `commercial` ni `ecommerce`.
 
 Eso te deja una salida mas facil de entender.
 
@@ -214,12 +215,9 @@ http://localhost:4000/docs.json
 
 Cuando entiendas el flujo basico, activa:
 
-- `carts`
-- `cart_items`
-- `orders`
-- `order_items`
-- `payments`
-- `sales`
+- `commercial`
+- `ecommerce`
+- `services`
 
 Ahí empiezas a aprovechar de verdad las dependencias, vistas y reglas de negocio del generador.
 

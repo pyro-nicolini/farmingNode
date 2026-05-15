@@ -1,6 +1,6 @@
 const form = document.getElementById("projectForm");
 const result = document.getElementById("result");
-const moduleInputs = Array.from(document.querySelectorAll('input[name="modules"]'));
+const domainInputs = Array.from(document.querySelectorAll('input[name="domains"]'));
 
 function getDeps(input) {
   return (input.dataset.depends || "")
@@ -16,19 +16,12 @@ function getAnyDeps(input) {
     .filter(Boolean);
 }
 
-function getModuleRow(key) {
-  return document.querySelector(`[data-module-row="${key}"]`);
+function getDomainRow(key) {
+  return document.querySelector(`[data-domain-row="${key}"]`);
 }
 
-function getAutoSelects(input) {
-  return (input.dataset.autoSelects || "")
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-}
-
-function getSelectedModules() {
-  return moduleInputs
+function getSelectedDomains() {
+  return domainInputs
     .filter((input) => input.checked)
     .map((input) => input.value);
 }
@@ -51,11 +44,11 @@ function buildRequirementText(input) {
 
 function ensureRequiredDependencies(input) {
   getDeps(input).forEach((dep) => {
-    const depInput = moduleInputs.find((item) => item.value === dep);
+    const depInput = domainInputs.find((item) => item.value === dep);
 
     if (depInput && !depInput.checked) {
       depInput.checked = true;
-      ensureModuleRequirements(depInput);
+      ensureDomainRequirements(depInput);
     }
   });
 }
@@ -68,7 +61,7 @@ function ensureAnyDependencySelection(input) {
   }
 
   const hasSelectedAnyDep = anyDeps.some((dep) => {
-    const depInput = moduleInputs.find((item) => item.value === dep);
+    const depInput = domainInputs.find((item) => item.value === dep);
     return depInput?.checked;
   });
 
@@ -76,51 +69,38 @@ function ensureAnyDependencySelection(input) {
     return;
   }
 
-  const fallbackKey = anyDeps[0];
-  const fallbackInput = moduleInputs.find((item) => item.value === fallbackKey);
+  const fallbackInput = domainInputs.find((item) => item.value === anyDeps[0]);
 
   if (fallbackInput && !fallbackInput.checked) {
     fallbackInput.checked = true;
-    ensureModuleRequirements(fallbackInput);
+    ensureDomainRequirements(fallbackInput);
   }
 }
 
-function ensureModuleRequirements(input) {
-  getAutoSelects(input).forEach((key) => {
-    const autoInput = moduleInputs.find((item) => item.value === key);
-
-    if (autoInput && !autoInput.checked) {
-      autoInput.checked = true;
-      ensureModuleRequirements(autoInput);
-    }
-  });
-
+function ensureDomainRequirements(input) {
   ensureRequiredDependencies(input);
   ensureAnyDependencySelection(input);
 }
 
 function canUnlock(input, selected) {
   const deps = getDeps(input);
-  const anyDeps = getAnyDeps(input);
   const hasRequiredDeps = deps.every((dep) => selected.has(dep));
-  const hasAnyDeps = anyDeps.length === 0 || anyDeps.some((dep) => selected.has(dep));
 
-  return hasRequiredDeps && hasAnyDeps;
+  return hasRequiredDeps;
 }
 
-function syncModuleGuards() {
-  const selected = new Set(getSelectedModules());
+function syncDomainGuards() {
+  const selected = new Set(getSelectedDomains());
 
-  moduleInputs.forEach((input) => {
-    const row = getModuleRow(input.value);
-    const requirementText = buildRequirementText(input);
+  domainInputs.forEach((input) => {
+    const row = getDomainRow(input.value);
     const unlocked = canUnlock(input, selected);
 
     input.disabled = !unlocked && !input.checked;
 
     if (!unlocked && !input.checked) {
       row?.classList.add("opacity-50");
-      row?.setAttribute("title", requirementText);
+      row?.setAttribute("title", buildRequirementText(input));
     } else {
       row?.classList.remove("opacity-50");
       row?.removeAttribute("title");
@@ -138,25 +118,25 @@ function setPostgresBlockVisibility() {
   });
 }
 
-moduleInputs.forEach((input) => {
+domainInputs.forEach((input) => {
   input.addEventListener("change", () => {
     if (input.checked) {
-      ensureModuleRequirements(input);
+      ensureDomainRequirements(input);
     }
 
-    syncModuleGuards();
+    syncDomainGuards();
   });
 });
 
 document.getElementById("type").addEventListener("change", setPostgresBlockVisibility);
 
-syncModuleGuards();
+syncDomainGuards();
 setPostgresBlockVisibility();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  syncModuleGuards();
+  syncDomainGuards();
   setPostgresBlockVisibility();
 
   const type = document.getElementById("type").value;
@@ -178,7 +158,7 @@ form.addEventListener("submit", async (event) => {
   const payload = {
     projectName: document.getElementById("projectName").value,
     type,
-    selectedModules: getSelectedModules(),
+    selectedModules: getSelectedDomains(),
     includeUsersCrud: document.getElementById("includeUsersCrud").checked,
     includeTests: document.getElementById("includeTests").checked,
     postgres: {

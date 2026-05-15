@@ -12,6 +12,15 @@ function assertProjectPath(projectDir) {
   }
 }
 
+async function pathExists(targetPath) {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 function buildFullstackFiles(projectName, postgres, admin, selectedModules, includeUsersCrud, includeTests) {
   return {
     "package.json": JSON.stringify(
@@ -82,6 +91,7 @@ async function generateProject(payload) {
 
   const projectDir = path.resolve(GENERATED_ROOT, projectName);
   assertProjectPath(projectDir);
+  const replacedExistingProject = await pathExists(projectDir);
 
   const postgres = generator.normalizePostgresConfig(payload.postgres);
   const admin = generator.normalizeAdminConfig(payload.admin);
@@ -123,6 +133,10 @@ async function generateProject(payload) {
     ok: true,
     projectName,
     type,
+    replacedExistingProject,
+    message: replacedExistingProject
+      ? "Proyecto existente reemplazado correctamente."
+      : "Proyecto generado correctamente.",
     database: type === "backend" || type === "fullstack"
       ? {
           name: generator.toDatabaseName(projectName),

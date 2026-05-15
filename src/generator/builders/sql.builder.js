@@ -1,36 +1,16 @@
-﻿const { fileText } = require("../utils/project");
+const { fileText } = require("../utils/project");
 const { getInstalledKeys, getSchemaModules } = require("../modules/selection");
 
 function buildColumnSql(field) {
   if (field.virtual) return null;
 
-  let sql = `  ${field.name} ${field.sql}`;
-
-  if (field.references) {
-    sql += ` REFERENCES ${field.references.table}(${field.references.column || "id"})`;
-
-    if (field.references.onDelete) {
-      sql += ` ON DELETE ${field.references.onDelete}`;
-    }
-  }
-
-  return sql;
+  return `  ${field.name} ${field.sql}`;
 }
 
 function buildAddColumnSql(mod, field) {
   if (field.virtual) return null;
 
-  let sql = `ALTER TABLE IF EXISTS ${mod.tableName} ADD COLUMN IF NOT EXISTS ${field.name} ${field.sql}`;
-
-  if (field.references) {
-    sql += ` REFERENCES ${field.references.table}(${field.references.column || "id"})`;
-
-    if (field.references.onDelete) {
-      sql += ` ON DELETE ${field.references.onDelete}`;
-    }
-  }
-
-  return sql + ";";
+  return `ALTER TABLE IF EXISTS ${mod.tableName} ADD COLUMN IF NOT EXISTS ${field.name} ${field.sql};`;
 }
 
 function buildConstraintChecks(mod) {
@@ -81,9 +61,13 @@ function buildSafeTableChecks(mod) {
     "service_id",
     "order_id",
     "cart_id",
+    "quote_id",
     "customer_id",
     "payment_id",
-    "sale_id"
+    "payment_method_id",
+    "sales_document_id",
+    "supplier_id",
+    "category_id"
   ];
 
   const staticChecks = (mod.tableChecks || []).filter((check) => {
@@ -108,6 +92,13 @@ function buildRelationConstraintSql(mod, field) {
     `ALTER TABLE IF EXISTS ${mod.tableName} DROP CONSTRAINT IF EXISTS ${constraintName};`,
     `ALTER TABLE IF EXISTS ${mod.tableName} ADD CONSTRAINT ${constraintName} FOREIGN KEY (${field.name}) REFERENCES ${field.references.table}(${column})${onDelete};`
   ].join("\n");
+}
+
+function buildAllRelationConstraintsSql(schemaModules) {
+  return schemaModules
+    .flatMap((mod) => (mod.fields || []).map((field) => buildRelationConstraintSql(mod, field)))
+    .filter(Boolean)
+    .join("\n");
 }
 
 function buildCrudSql(mod) {
@@ -136,19 +127,12 @@ function buildCrudSql(mod) {
     .map((field) => `CREATE INDEX IF NOT EXISTS idx_${mod.tableName}_${field.name} ON ${mod.tableName}(${field.name});`)
     .join("\n");
 
-  const relationConstraints = mod.fields
-    .map((field) => buildRelationConstraintSql(mod, field))
-    .filter(Boolean)
-    .join("\n");
-
   return `
 CREATE TABLE IF NOT EXISTS ${mod.tableName} (
 ${columns.join(",\n")}
 );
 
 ${patchColumns}
-
-${relationConstraints}
 
 DROP TRIGGER IF EXISTS trg_${mod.tableName}_updated_at ON ${mod.tableName};
 
@@ -161,6 +145,7 @@ CREATE INDEX IF NOT EXISTS idx_${mod.tableName}_created_at ON ${mod.tableName}(c
 ${relationIndexes}
 `;
 }
+
 function buildViewsSql(crudModules) {
   const installed = getInstalledKeys(crudModules);
   const views = [];
@@ -174,6 +159,8 @@ SELECT
   c.id,
   c.customer_id,
   c.status,
+  c.expires_at,
+  c.currency,
   ${hasCartItems ? "COALESCE(ci.item_count, 0)::integer" : "0::integer"} AS item_count,
   ${hasCartItems ? "COALESCE(ci.total_net, 0)::integer" : "0::integer"} AS total_net,
   c.created_by,
@@ -191,6 +178,36 @@ ${hasCartItems ? `LEFT JOIN (
 `);
   }
 
+  if (installed.has("quotes")) {
+    const hasQuoteItems = installed.has("quote_items");
+
+    views.push(`
+CREATE OR REPLACE VIEW v_quote_summary AS
+SELECT
+  q.id,
+  q.customer_id,
+  q.status,
+  q.currency,
+  q.tax_rate,
+  q.valid_until,
+  q.notes,
+  ${hasQuoteItems ? "COALESCE(qi.item_count, 0)::integer" : "0::integer"} AS item_count,
+  ${hasQuoteItems ? "COALESCE(qi.total_net, 0)::integer" : "0::integer"} AS total_net,
+  q.created_by,
+  q.created_at,
+  q.updated_at
+FROM quotes q
+${hasQuoteItems ? `LEFT JOIN (
+  SELECT
+    quote_id,
+    COUNT(*)::integer AS item_count,
+    COALESCE(SUM(line_total_net), 0)::integer AS total_net
+  FROM quote_items
+  GROUP BY quote_id
+) qi ON qi.quote_id = q.id` : ""};
+`);
+  }
+
   if (installed.has("orders")) {
     const hasOrderItems = installed.has("order_items");
     const hasPayments = installed.has("payments");
@@ -199,14 +216,22 @@ ${hasCartItems ? `LEFT JOIN (
 CREATE OR REPLACE VIEW v_order_summary AS
 SELECT
   o.id,
+  o.quote_id,
   o.cart_id,
   o.customer_id,
+  o.order_number,
   o.status,
+  o.currency,
+  o.tax_rate,
+  o.subtotal_net_snapshot,
+  o.tax_amount_snapshot,
+  o.total_gross_snapshot,
+  o.cancelled_at,
+  o.completed_at,
   o.notes,
   ${hasOrderItems ? "COALESCE(oi.item_count, 0)::integer" : "0::integer"} AS item_count,
-  ${hasOrderItems ? "COALESCE(oi.subtotal_net, 0)::integer" : "0::integer"} AS subtotal_net,
   ${hasPayments ? "COALESCE(p.paid_total, 0)::integer" : "0::integer"} AS paid_total,
-  (${hasOrderItems ? "COALESCE(oi.subtotal_net, 0)" : "0"} - ${hasPayments ? "COALESCE(p.paid_total, 0)" : "0"})::integer AS balance_due,
+  (o.total_gross_snapshot - ${hasPayments ? "COALESCE(p.paid_total, 0)" : "0"})::integer AS balance_due,
   o.created_by,
   o.created_at,
   o.updated_at
@@ -214,8 +239,7 @@ FROM orders o
 ${hasOrderItems ? `LEFT JOIN (
   SELECT
     order_id,
-    COUNT(*)::integer AS item_count,
-    COALESCE(SUM(line_total_net), 0)::integer AS subtotal_net
+    COUNT(*)::integer AS item_count
   FROM order_items
   GROUP BY order_id
 ) oi ON oi.order_id = o.id` : ""}
@@ -226,6 +250,47 @@ ${hasPayments ? `LEFT JOIN (
   FROM payments
   GROUP BY order_id
 ) p ON p.order_id = o.id` : ""};
+`);
+  }
+
+  if (installed.has("products")) {
+    const hasMovements = installed.has("inventory_movements");
+
+    views.push(`
+CREATE OR REPLACE VIEW v_inventory_stock_summary AS
+SELECT
+  p.id,
+  p.category_id,
+  p.sku,
+  p.name,
+  p.stock,
+  p.min_stock,
+  ${hasMovements ? "COALESCE(m.total_entries, 0)::integer" : "0::integer"} AS total_entries,
+  ${hasMovements ? "COALESCE(m.total_exits, 0)::integer" : "0::integer"} AS total_exits,
+  ${hasMovements ? "COALESCE(m.total_adjustments, 0)::integer" : "0::integer"} AS total_adjustments,
+  ${hasMovements ? "COALESCE(m.total_returns, 0)::integer" : "0::integer"} AS total_returns,
+  ${hasMovements ? "COALESCE(m.net_movement, 0)::integer" : "0::integer"} AS net_movement,
+  ${hasMovements ? "COALESCE(m.movement_count, 0)::integer" : "0::integer"} AS movement_count,
+  p.created_by,
+  p.created_at,
+  p.updated_at
+FROM products p
+${hasMovements ? `LEFT JOIN (
+  SELECT
+    product_id,
+    COALESCE(SUM(CASE WHEN movement_type = 'entrada' THEN quantity ELSE 0 END), 0)::integer AS total_entries,
+    COALESCE(SUM(CASE WHEN movement_type = 'salida' THEN quantity ELSE 0 END), 0)::integer AS total_exits,
+    COALESCE(SUM(CASE WHEN movement_type = 'ajuste' THEN quantity ELSE 0 END), 0)::integer AS total_adjustments,
+    COALESCE(SUM(CASE WHEN movement_type = 'devolucion' THEN quantity ELSE 0 END), 0)::integer AS total_returns,
+    COALESCE(SUM(CASE
+      WHEN movement_type IN ('entrada', 'ajuste', 'devolucion') THEN quantity
+      WHEN movement_type = 'salida' THEN -quantity
+      ELSE 0
+    END), 0)::integer AS net_movement,
+    COUNT(*)::integer AS movement_count
+  FROM inventory_movements
+  GROUP BY product_id
+) m ON m.product_id = p.id` : ""};
 `);
   }
 
@@ -249,6 +314,24 @@ WHERE product_id IS NOT NULL;
       sql.push(`
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cart_items_cart_service
 ON cart_items(cart_id, service_id)
+WHERE service_id IS NOT NULL;
+`);
+    }
+  }
+
+  if (installed.has("quote_items")) {
+    if (installed.has("products")) {
+      sql.push(`
+CREATE UNIQUE INDEX IF NOT EXISTS uq_quote_items_quote_product
+ON quote_items(quote_id, product_id)
+WHERE product_id IS NOT NULL;
+`);
+    }
+
+    if (installed.has("services")) {
+      sql.push(`
+CREATE UNIQUE INDEX IF NOT EXISTS uq_quote_items_quote_service
+ON quote_items(quote_id, service_id)
 WHERE service_id IS NOT NULL;
 `);
     }
@@ -317,6 +400,7 @@ EXECUTE FUNCTION sync_open_cart_items_service_price();
 
 function buildSchemaSql(crudModules) {
   const schemaModules = getSchemaModules(crudModules);
+  const relationConstraintsSql = buildAllRelationConstraintsSql(schemaModules);
 
   const baseSql = fileText(function () {/*
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -422,11 +506,11 @@ CREATE INDEX IF NOT EXISTS idx_logs_created_at ON logs(created_at);
   return [
     baseSql,
     ...schemaModules.map(buildCrudSql).filter(Boolean),
+    relationConstraintsSql,
     buildViewsSql(crudModules),
     buildBusinessRulesSql(crudModules)
   ].filter(Boolean).join("\n\n");
 }
-
 
 module.exports = {
   buildColumnSql,
@@ -434,6 +518,7 @@ module.exports = {
   buildConstraintChecks,
   buildSafeTableChecks,
   buildRelationConstraintSql,
+  buildAllRelationConstraintsSql,
   buildCrudSql,
   buildViewsSql,
   buildBusinessRulesSql,

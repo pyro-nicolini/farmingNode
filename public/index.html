@@ -75,19 +75,18 @@
             </p>
 
             <h1 class="text-3xl font-semibold tracking-tight">
-              Generador Modular
+              Generador SaaS Modular
             </h1>
 
             <p class="mt-4 max-w-sm text-sm leading-6 text-muted">
-              Genera un backend Express con PostgreSQL, rutas CRUD por modulo
-              y documentacion modular propia basada en los modulos activos,
-              sin depender de Swagger.
+              Genera un backend Express con PostgreSQL y un modelo comercial
+              realista basado en core obligatorio y dominios activables por bloque.
             </p>
           </div>
 
           <div class="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-xs leading-5 text-muted">
             <p>El backend generado crea la base si no existe y aplica el schema en <strong>npm run setup</strong>.</p>
-            <p>La documentacion queda expuesta en <strong>/docs</strong> y <strong>/docs.json</strong> solo con los endpoints exportados.</p>
+            <p>La documentacion queda expuesta en <strong>/docs</strong> y <strong>/docs.json</strong> solo con los modulos exportados.</p>
           </div>
         </aside>
 
@@ -101,7 +100,7 @@
                 id="projectName"
                 name="projectName"
                 type="text"
-                placeholder="mi-backend-modular"
+                placeholder="mi-backend-saas"
                 required
                 class="neo-input w-full rounded-xl px-4 py-3 text-sm transition"
               />
@@ -234,10 +233,6 @@
                   />
                 </div>
               </div>
-
-              <p class="mt-4 text-xs text-muted">
-                Estas credenciales se escriben en el `.env` del backend generado y se usan para el login inicial.
-              </p>
             </div>
 
             <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
@@ -254,81 +249,63 @@
             </div>
 
             <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
-              <h2 class="mb-4 text-sm font-semibold">Modulos disponibles</h2>
+              <h2 class="mb-4 text-sm font-semibold">Core obligatorio</h2>
+              <div class="grid gap-3 md:grid-cols-2">
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Configuracion del negocio</div>
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Clientes extendidos</div>
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Categorias</div>
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Medios de pago</div>
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Comunicaciones</div>
+                <div class="neo-chip rounded-xl px-4 py-3 text-sm">Logs y autenticacion</div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-borderColorNeo bg-panelSoft/70 p-5">
+              <h2 class="mb-4 text-sm font-semibold">Dominios activables</h2>
 
               <p class="mb-4 text-xs leading-5 text-muted">
-                Solo se exportan las rutas, el SQL y la documentacion de los modulos seleccionados.
+                Cada dominio activa un bloque completo. No se generan tablas sueltas.
               </p>
 
               <div class="grid gap-3 md:grid-cols-2">
-                <label data-module-row="customers" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="customers" class="h-4 w-4 accent-slate-300" />
-                  Clientes
+                <label data-domain-row="commercial" class="neo-chip flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="domains" value="commercial" class="mt-1 h-4 w-4 accent-slate-300" />
+                  <span>
+                    <strong>Commercial</strong><br />
+                    Ordenes, items, pagos y documentos de venta.
+                  </span>
                 </label>
 
-                <label data-module-row="products" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="products" class="h-4 w-4 accent-slate-300" />
-                  Productos
+                <label data-domain-row="ecommerce" class="neo-chip flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="domains" value="ecommerce" data-depends="commercial" data-any-depends="inventory,services" class="mt-1 h-4 w-4 accent-slate-300" />
+                  <span>
+                    <strong>Ecommerce</strong><br />
+                    Cotizaciones, carritos y conversiones a orden.
+                  </span>
                 </label>
 
-                <label data-module-row="services" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="services" class="h-4 w-4 accent-slate-300" />
-                  Servicios
+                <label data-domain-row="inventory" class="neo-chip flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="domains" value="inventory" class="mt-1 h-4 w-4 accent-slate-300" />
+                  <span>
+                    <strong>Inventory</strong><br />
+                    Productos, proveedores, compras y movimientos.
+                  </span>
                 </label>
 
-                <label data-module-row="carts" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="carts" data-depends="customers" data-auto-selects="cart_items,orders,order_items,payments" class="h-4 w-4 accent-slate-300" />
-                  Carritos
+                <label data-domain-row="services" class="neo-chip flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm">
+                  <input type="checkbox" name="domains" value="services" class="mt-1 h-4 w-4 accent-slate-300" />
+                  <span>
+                    <strong>Services</strong><br />
+                    Catalogo de servicios con categoria y costo.
+                  </span>
                 </label>
 
-                <label data-module-row="cart_items" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="cart_items" data-depends="carts" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
-                  Items de carrito
-                </label>
-
-                <label data-module-row="orders" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="orders" data-depends="customers,carts,cart_items" class="h-4 w-4 accent-slate-300" />
-                  Ordenes
-                </label>
-
-                <label data-module-row="order_items" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="order_items" data-depends="orders" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
-                  Items de orden
-                </label>
-
-                <label data-module-row="payments" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="payments" data-depends="orders,order_items" class="h-4 w-4 accent-slate-300" />
-                  Pagos
-                </label>
-
-                <label data-module-row="sales" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="sales" data-depends="payments" class="h-4 w-4 accent-slate-300" />
-                  Ventas
-                </label>
-
-                <label data-module-row="images" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="images" data-any-depends="products,services" class="h-4 w-4 accent-slate-300" />
-                  Imagenes
-                </label>
-
-                <label data-module-row="documents" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="documents" data-depends="customers" class="h-4 w-4 accent-slate-300" />
-                  Documentos
-                </label>
-
-                <label data-module-row="tasks" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="tasks" data-depends="customers,orders" class="h-4 w-4 accent-slate-300" />
-                  Tareas / seguimiento
-                </label>
-
-                <label data-module-row="purchases" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="purchases" class="h-4 w-4 accent-slate-300" />
-                  Compras
-                </label>
-
-                <label data-module-row="expenses" class="neo-chip flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-sm">
-                  <input type="checkbox" name="modules" value="expenses" class="h-4 w-4 accent-slate-300" />
-                  Gastos
+                <label data-domain-row="finance_ops" class="neo-chip flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm md:col-span-2">
+                  <input type="checkbox" name="domains" value="finance_ops" class="mt-1 h-4 w-4 accent-slate-300" />
+                  <span>
+                    <strong>Finance &amp; Ops</strong><br />
+                    Gastos, tareas, documentos, imagenes y direcciones.
+                  </span>
                 </label>
               </div>
 
@@ -337,14 +314,10 @@
                   <input id="includeTests" type="checkbox" class="h-4 w-4 accent-slate-300" checked />
                   Tests automatizados con Jest + Supertest
                 </label>
-
-                <p class="mt-3 text-xs text-muted">
-                  Los tests se generan segun los modulos activos y usan las credenciales exportadas en el .env.
-                </p>
               </div>
 
               <p class="mt-4 text-xs text-muted">
-                Las dependencias se activan automaticamente si un modulo las necesita.
+                Ejemplo: Ecommerce arrastra Commercial y, si no eliges Inventory o Services, usara Inventory por defecto.
               </p>
             </div>
 

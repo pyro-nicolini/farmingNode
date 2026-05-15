@@ -1,5 +1,17 @@
-﻿const { OPTIONAL_CRUD_MODULES } = require("../modules/registry");
+const { OPTIONAL_CRUD_MODULES, SYSTEM_CRUD_MODULES } = require("../modules/registry");
 const { fileText } = require("../utils/project");
+
+function getRelationRoutePath(moduleKey) {
+  if (!moduleKey) return null;
+  if (moduleKey === "users") return "/api/users";
+
+  const mod = OPTIONAL_CRUD_MODULES[moduleKey] || SYSTEM_CRUD_MODULES[moduleKey];
+  return mod ? "/api" + mod.routePath : null;
+}
+
+function getIdParamType(mod) {
+  return String(mod.idSql || "").includes("UUID") ? "uuid" : "number";
+}
 
 function buildPublicModulesConfig(crudModules, includeUsersCrud) {
   const publicModules = crudModules
@@ -21,18 +33,26 @@ function buildPublicModulesConfig(crudModules, includeUsersCrud) {
       return {
         key: mod.key,
         label: mod.label,
+        domain: mod.domain || "system",
         routePath: "/api" + mod.routePath,
+        requiredFields: mod.requiredFields || [],
+        permissions: mod.permissions || {
+          read: true,
+          create: false,
+          update: false,
+          delete: false
+        },
         labelField: mod.labelField || "id",
         allowCreate: mod.allowCreate !== false,
         allowUpdate: mod.allowUpdate !== false,
         allowDelete: mod.allowDelete !== false,
         hideCreatedBy: Boolean(mod.hideCreatedBy),
         actions: mod.actions || [],
-        fields: mod.fields.map((field) => {
+        fields: (mod.fields || []).map((field) => {
           const relation = field.relation
             ? {
                 ...field.relation,
-                routePath: "/api" + OPTIONAL_CRUD_MODULES[field.relation.moduleKey].routePath
+                routePath: getRelationRoutePath(field.relation.moduleKey)
               }
             : null;
 
@@ -100,6 +120,7 @@ function docsEndpointsForModule(mod) {
   }
 
   const basePath = "/api" + mod.routePath;
+  const idParamType = getIdParamType(mod);
   const endpoints = [
     {
       method: "GET",
@@ -120,7 +141,7 @@ function docsEndpointsForModule(mod) {
       path: basePath + "/:id",
       summary: "Obtener " + mod.label + " por ID",
       auth: true,
-      params: [{ name: "id", type: "number", required: true }]
+      params: [{ name: "id", type: idParamType, required: true }]
     }
   ];
 
@@ -140,7 +161,7 @@ function docsEndpointsForModule(mod) {
       path: basePath + "/:id",
       summary: "Actualizar " + mod.label,
       auth: true,
-      params: [{ name: "id", type: "number", required: true }],
+      params: [{ name: "id", type: idParamType, required: true }],
       body: (mod.fields || []).filter((field) => !field.readonly && !field.virtual && field.editable !== false).map(docsField)
     });
   }
@@ -151,7 +172,7 @@ function docsEndpointsForModule(mod) {
       path: basePath + "/:id",
       summary: "Eliminar " + mod.label,
       auth: true,
-      params: [{ name: "id", type: "number", required: true }]
+      params: [{ name: "id", type: idParamType, required: true }]
     });
   }
 
@@ -162,7 +183,7 @@ function docsEndpointsForModule(mod) {
         path: basePath + "/:id/" + action.routeSuffix,
         summary: action.label,
         auth: true,
-        params: [{ name: "id", type: "number", required: true }]
+        params: [{ name: "id", type: idParamType, required: true }]
       });
     }
   }
@@ -176,8 +197,16 @@ function buildDocsJson(projectName, crudModules) {
     .map((mod) => ({
       key: mod.key,
       label: mod.label,
+      domain: mod.domain || "system",
       tableName: mod.tableName || null,
       routePath: "/api" + mod.routePath,
+      requiredFields: mod.requiredFields || [],
+      permissions: mod.permissions || {
+        read: true,
+        create: mod.allowCreate !== false,
+        update: mod.allowUpdate !== false,
+        delete: mod.allowDelete !== false
+      },
       dependsOn: mod.dependsOn || [],
       anyDependsOn: mod.anyDependsOn || [],
       special: mod.special || null,
@@ -257,7 +286,7 @@ function generatedDocsHtml() {
             field.readonly ? "solo lectura" : null,
             field.virtual ? "virtual" : null
           ].filter(Boolean).join(", ");
-          return "<li><code>" + field.name + "</code> Â· " + field.type + (flags ? " Â· " + flags : "") + "</li>";
+          return "<li><code>" + field.name + "</code> - " + field.type + (flags ? " - " + flags : "") + "</li>";
         }).join("") + "</ul>";
       }
 
@@ -279,7 +308,6 @@ function generatedDocsHtml() {
 </html>
 */});
 }
-
 
 module.exports = {
   buildPublicModulesConfig,

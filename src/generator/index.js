@@ -1,4 +1,11 @@
-const { OPTIONAL_CRUD_MODULES, SYSTEM_CRUD_MODULES } = require("./modules/registry");
+const {
+  OPTIONAL_CRUD_MODULES,
+  CORE_CRUD_MODULE_KEYS,
+  DOMAIN_MODULES,
+  DOMAIN_ORDER,
+  MODULE_ORDER,
+  SYSTEM_CRUD_MODULES
+} = require("./modules/registry");
 const {
   cloneModule,
   resolveModuleDependencies,
@@ -38,6 +45,10 @@ const {
 
 module.exports = {
   OPTIONAL_CRUD_MODULES,
+  CORE_CRUD_MODULE_KEYS,
+  DOMAIN_MODULES,
+  DOMAIN_ORDER,
+  MODULE_ORDER,
   SYSTEM_CRUD_MODULES,
   cloneModule,
   resolveModuleDependencies,
